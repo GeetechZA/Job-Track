@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dimako Transformers – PC Update Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="An IT job tracker for a bulk rollout, such as updating 50 PCs across a company. Add each employee's PC to the list, mark it done once updated, see a progress bar, and export the finished list to an Excel file with done rows highlighted green. Looks like a simple task list or to-do app, styled as cards with a status toggle, a progress bar at the top, and an export button.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" onerror="window.__excelLoadFailed = true;"></script>
+<style>
+:root{
+  --bg:#F6F7F8; --card:#FFFFFF; --ink:#171A1F; --sub:#667085; --border:#E4E7EC;
+  --accent:#2563EB; --accent-ink:#FFFFFF; --done-bg:#ECFDF3; --done-ink:#027A48; --done-border:#ABEFC6;
+  --pending-bg:#FFFAEB; --pending-ink:#B54708; --pending-border:#FEDF89;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15181D; --card:#1E2228; --ink:#F0F2F4; --sub:#9AA3AE; --border:#2C3138;
+    --accent:#4C8DFF; --accent-ink:#0B1020; --done-bg:#0E2B1C; --done-ink:#4ADE80; --done-border:#1D4A30;
+    --pending-bg:#2E2309; --pending-ink:#FBBF24; --pending-border:#4A3A10;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15181D; --card:#1E2228; --ink:#F0F2F4; --sub:#9AA3AE; --border:#2C3138;
+  --accent:#4C8DFF; --accent-ink:#0B1020; --done-bg:#0E2B1C; --done-ink:#4ADE80; --done-border:#1D4A30;
+  --pending-bg:#2E2309; --pending-ink:#FBBF24; --pending-border:#4A3A10;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+.wrap{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:22px;font-weight:800;margin:0 0 4px;letter-spacing:-0.02em}
+.sub{color:var(--sub);font-size:14px;margin:0 0 22px}
+
+.progress-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.progress-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:8px;flex-wrap:wrap;gap:8px}
+.progress-top .target-edit{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--sub)}
+.progress-top .target-edit input{width:56px;padding:4px 6px;font-size:13px;text-align:center}
+.progress-track{width:100%;height:10px;border-radius:6px;background:var(--bg);border:1px solid var(--border);overflow:hidden}
+.progress-fill{height:100%;background:var(--accent);border-radius:6px;transition:width .2s ease}
+
+.stats{display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+.stat{flex:1;min-width:120px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.stat .n{font-size:22px;font-weight:800}
+.stat .l{font-size:12px;color:var(--sub);font-weight:600}
+
+.form{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:20px;display:flex;flex-direction:column;gap:10px}
+.row2{display:flex;gap:10px;flex-wrap:wrap}
+.row2 input{flex:1;min-width:140px}
+input,textarea{
+  width:100%;border:1px solid var(--border);border-radius:9px;padding:10px 12px;
+  font-size:14px;background:var(--bg);color:var(--ink);font-family:inherit;
+}
+textarea{resize:vertical;min-height:40px}
+.btn{
+  border:none;border-radius:9px;padding:10px 16px;font-size:14px;font-weight:700;
+  cursor:pointer;background:var(--accent);color:var(--accent-ink);
+}
+.btn:active{opacity:0.85}
+.btn:disabled{opacity:0.5;cursor:default}
+.btn.ghost{background:transparent;color:var(--sub);border:1px solid var(--border);font-weight:600}
+
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.chip{
+  border:1px solid var(--border);background:var(--card);color:var(--sub);
+  border-radius:20px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;
+}
+.chip.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+.list{display:flex;flex-direction:column;gap:10px}
+.job{
+  background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:14px 16px;display:flex;flex-direction:column;gap:8px;
+}
+.job.done{opacity:0.72}
+.job-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.client{font-weight:700;font-size:15px}
+.desc{font-size:13.5px;color:var(--sub);line-height:1.4}
+.meta{font-size:12px;color:var(--sub)}
+.badge{
+  font-size:11.5px;font-weight:700;border-radius:20px;padding:4px 10px;white-space:nowrap;border:1px solid;
+}
+.badge.pending{background:var(--pending-bg);color:var(--pending-ink);border-color:var(--pending-border)}
+.badge.done{background:var(--done-bg);color:var(--done-ink);border-color:var(--done-border)}
+.job-actions{display:flex;gap:8px}
+.empty{text-align:center;color:var(--sub);padding:40px 10px;font-size:14px}
+.del{background:none;border:none;color:var(--sub);font-size:12px;cursor:pointer;text-decoration:underline;padding:0}
+.export-msg{font-size:13px;margin-top:8px;padding:8px 12px;border-radius:8px;display:none}
+.export-msg.show{display:block}
+.export-msg.info{background:var(--pending-bg);color:var(--pending-ink);border:1px solid var(--pending-border)}
+.export-msg.good{background:var(--done-bg);color:var(--done-ink);border:1px solid var(--done-border)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Dimako Transformers — PC Update Tracker</h1>
+  <p class="sub">Add every PC that needs updating, mark it done as you go, and export the list once you're finished.</p>
+
+  <div class="progress-card">
+    <div class="progress-top">
+      <span id="progressLabel">0 of 50 PCs done</span>
+      <span class="target-edit">Target: <input id="targetInput" type="number" min="1" value="50"> PCs</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="n" id="statTotal">0</div><div class="l">Total added</div></div>
+    <div class="stat"><div class="n" id="statPending">0</div><div class="l">Not done</div></div>
+    <div class="stat"><div class="n" id="statDone">0</div><div class="l">Done</div></div>
+  </div>
+
+  <div class="form">
+    <div class="row2">
+      <input id="inputClient" placeholder="Employee name" maxlength="80">
+      <input id="inputSystem" placeholder="PC / asset tag (optional)" maxlength="80">
+    </div>
+    <textarea id="inputDesc" placeholder="Notes (optional) — e.g. which update, department, floor" maxlength="300"></textarea>
+    <div style="display:flex;justify-content:flex-end">
+      <button class="btn" id="addBtn">Add job</button>
+    </div>
+  </div>
+
+  <button class="chip" id="toggleBulk" type="button" style="margin-bottom:16px">+ Paste a list instead</button>
+  <div class="form" id="bulkForm" style="display:none;margin-top:-6px;margin-bottom:16px">
+    <p style="font-size:13px;color:var(--sub);margin:0">Paste one employee per line (copy straight from your Word doc). Add a PC/asset tag or note after a comma if you like, e.g. "Thandi Ngcobo, PC-014, Finance dept" — a name on its own works too.</p>
+    <textarea id="bulkInput" rows="6" placeholder="Thandi Ngcobo, PC-014, Finance dept&#10;Sipho Mahlangu, PC-015&#10;Nomsa Zulu, PC-016, Reception"></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn ghost" id="bulkCancel" type="button">Cancel</button>
+      <button class="btn" id="bulkAddBtn" type="button">Add all</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="filters">
+      <button class="chip active" data-filter="pending">Not done</button>
+      <button class="chip" data-filter="done">Done</button>
+      <button class="chip" data-filter="all">All</button>
+    </div>
+    <button class="btn ghost" id="exportBtn">Export to Excel</button>
+  </div>
+  <div class="export-msg" id="exportMsg"></div>
+
+  <div class="list" id="list"></div>
+  <div class="empty" id="emptyMsg" style="display:none"></div>
+</div>
+
+<script>
+const STORAGE_KEY = 'jobtracker_jobs_v1';
+const TARGET_KEY = 'jobtracker_target_v1';
+let jobs = [];
+let filter = 'pending';
+let canSave = true;
+let target = 50;
+
+function loadJobs(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    jobs = raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error('Load failed', e);
+    jobs = [];
+    canSave = false;
+  }
+}
+
+function saveJobs(){
+  if (!canSave) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(jobs));
+  } catch (e) {
+    console.error('Save failed', e);
+  }
+}
+
+function loadTarget(){
+  try {
+    const raw = localStorage.getItem(TARGET_KEY);
+    if (raw) target = parseInt(raw, 10) || 50;
+  } catch (e) {
+    console.error('Load target failed', e);
+  }
+}
+
+function saveTarget(){
+  try {
+    localStorage.setItem(TARGET_KEY, String(target));
+  } catch (e) {
+    console.error('Save target failed', e);
+  }
+}
+
+function escapeHtml(s){
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function fmtDate(ts){
+  const d = new Date(ts);
+  return d.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+}
+
+function render(){
+  const list = document.getElementById('list');
+  const emptyMsg = document.getElementById('emptyMsg');
+
+  const total = jobs.length;
+  const doneCount = jobs.filter(j => j.done).length;
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statDone').textContent = doneCount;
+  document.getElementById('statPending').textContent = total - doneCount;
+
+  const pct = target > 0 ? Math.min(100, Math.round((doneCount / target) * 100)) : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = `${doneCount} of ${target} PCs done`;
+
+  let visible = jobs;
+  if (filter === 'pending') visible = jobs.filter(j => !j.done);
+  else if (filter === 'done') visible = jobs.filter(j => j.done);
+
+  visible = visible.slice().sort((a,b) => b.createdAt - a.createdAt);
+
+  if (visible.length === 0){
+    list.innerHTML = '';
+    emptyMsg.style.display = 'block';
+    emptyMsg.textContent = total === 0
+      ? 'No jobs yet — add one above to get started.'
+      : (filter === 'pending' ? 'Nobody outstanding — all caught up!' : 'Nothing here yet.');
+    return;
+  }
+  emptyMsg.style.display = 'none';
+
+  list.innerHTML = visible.map(j => `
+    <div class="job ${j.done ? 'done' : ''}">
+      <div class="job-top">
+        <div>
+          <div class="client">${escapeHtml(j.client)}</div>
+          ${j.system ? `<div class="meta">${escapeHtml(j.system)}</div>` : ''}
+        </div>
+        <span class="badge ${j.done ? 'done' : 'pending'}">${j.done ? 'Done' : 'Not done'}</span>
+      </div>
+      ${j.desc ? `<div class="desc">${escapeHtml(j.desc)}</div>` : ''}
+      <div class="meta">Added ${fmtDate(j.createdAt)}${j.done && j.doneAt ? ' · Done ' + fmtDate(j.doneAt) : ''}</div>
+      <div class="job-actions">
+        <button class="btn ${j.done ? 'ghost' : ''}" data-action="toggle" data-id="${j.id}">
+          ${j.done ? 'Mark not done' : 'Mark done'}
+        </button>
+        <button class="del" data-action="delete" data-id="${j.id}">Delete</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  const client = document.getElementById('inputClient').value.trim();
+  const system = document.getElementById('inputSystem').value.trim();
+  const desc = document.getElementById('inputDesc').value.trim();
+  if (!client){
+    document.getElementById('inputClient').focus();
+    return;
+  }
+  jobs.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,7),
+    client, system, desc,
+    done: false,
+    createdAt: Date.now(),
+    doneAt: null
+  });
+  document.getElementById('inputClient').value = '';
+  document.getElementById('inputSystem').value = '';
+  document.getElementById('inputDesc').value = '';
+  saveJobs();
+  render();
+});
+
+document.getElementById('targetInput').addEventListener('change', (e) => {
+  const val = parseInt(e.target.value, 10);
+  target = (val && val > 0) ? val : 1;
+  e.target.value = target;
+  saveTarget();
+  render();
+});
+
+document.getElementById('toggleBulk').addEventListener('click', () => {
+  document.getElementById('bulkForm').style.display = 'flex';
+  document.getElementById('toggleBulk').style.display = 'none';
+  document.getElementById('bulkInput').focus();
+});
+document.getElementById('bulkCancel').addEventListener('click', () => {
+  document.getElementById('bulkForm').style.display = 'none';
+  document.getElementById('toggleBulk').style.display = 'inline-block';
+  document.getElementById('bulkInput').value = '';
+});
+document.getElementById('bulkAddBtn').addEventListener('click', () => {
+  const raw = document.getElementById('bulkInput').value;
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) return;
+  lines.forEach(line => {
+    const parts = line.split(/\t|,/).map(p => p.trim()).filter(Boolean);
+    const client = parts[0];
+    if (!client) return;
+    const system = parts[1] || '';
+    const desc = parts.slice(2).join(', ') || '';
+    jobs.push({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2,7),
+      client, system, desc,
+      done: false,
+      createdAt: Date.now(),
+      doneAt: null
+    });
+  });
+  document.getElementById('bulkInput').value = '';
+  document.getElementById('bulkForm').style.display = 'none';
+  document.getElementById('toggleBulk').style.display = 'inline-block';
+  saveJobs();
+  render();
+});
+
+document.getElementById('list').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const id = btn.getAttribute('data-id');
+  const job = jobs.find(j => j.id === id);
+  if (!job) return;
+
+  if (btn.getAttribute('data-action') === 'toggle'){
+    job.done = !job.done;
+    job.doneAt = job.done ? Date.now() : null;
+  } else if (btn.getAttribute('data-action') === 'delete'){
+    jobs = jobs.filter(j => j.id !== id);
+  }
+  saveJobs();
+  render();
+});
+
+document.querySelectorAll('.chip[data-filter]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip[data-filter]').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    filter = chip.getAttribute('data-filter');
+    render();
+  });
+});
+
+// --- Export to Excel, done rows highlighted green ---
+function setExportMsg(text, kind){
+  const el = document.getElementById('exportMsg');
+  el.textContent = text;
+  el.className = 'export-msg show' + (kind ? ' ' + kind : '');
+  console.log('[export]', text);
+}
+
+document.getElementById('exportBtn').addEventListener('click', async () => {
+  const exportBtn = document.getElementById('exportBtn');
+
+  if (window.__excelLoadFailed || typeof ExcelJS === 'undefined'){
+    setExportMsg('The Excel library didn\u2019t load (likely a network/connection issue). Try reloading the page and exporting again.', 'info');
+    return;
+  }
+  if (jobs.length === 0){
+    setExportMsg('Add some jobs first — there\u2019s nothing to export yet.', 'info');
+    return;
+  }
+
+  exportBtn.disabled = true;
+  setExportMsg('Preparing file…', 'info');
+
+  try {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('PC Update Tracker');
+
+    sheet.columns = [
+      { header: 'Employee', key: 'client', width: 26 },
+      { header: 'PC / Asset Tag', key: 'system', width: 20 },
+      { header: 'Notes', key: 'desc', width: 36 },
+      { header: 'Status', key: 'status', width: 14 },
+      { header: 'Date Added', key: 'added', width: 14 },
+      { header: 'Date Done', key: 'doneDate', width: 14 }
+    ];
+
+    const headerRow = sheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } };
+    headerRow.alignment = { vertical: 'middle' };
+
+    const sorted = jobs.slice().sort((a, b) => a.createdAt - b.createdAt);
+
+    sorted.forEach(j => {
+      const row = sheet.addRow({
+        client: j.client,
+        system: j.system || '',
+        desc: j.desc || '',
+        status: j.done ? 'Done' : 'Not done',
+        added: fmtDate(j.createdAt),
+        doneDate: j.done && j.doneAt ? fmtDate(j.doneAt) : ''
+      });
+
+      if (j.done){
+        row.eachCell({ includeEmpty: true }, cell => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC6EFCE' } };
+          cell.font = { color: { argb: 'FF006100' } };
+        });
+      }
+    });
+
+    sheet.getColumn('desc').alignment = { wrapText: true };
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+    const downloadsCap = await claude.use('downloads').catch((e) => { console.error('[export] claude.use failed', e); return null; });
+
+    if (!downloadsCap){
+      setExportMsg('Downloads aren\u2019t available in this view. Try opening this tool directly on claude.ai (not embedded elsewhere), or in the Claude app.', 'info');
+      exportBtn.disabled = false;
+      return;
+    }
+
+    const result = await downloadsCap.save({
+      filename: 'dimako-pc-update-tracker.xlsx',
+      data: blob
+    });
+
+    setExportMsg(result.status === 'saved' ? 'Exported — check your downloads.' : 'File sent.', 'good');
+  } catch (err) {
+    console.error('[export] failed', err);
+    const code = err && err.code ? ` (${err.code})` : '';
+    setExportMsg('Could not export the file' + code + '. ' + (err && err.message ? err.message : 'Please try again.'), 'info');
+  } finally {
+    exportBtn.disabled = false;
+  }
+});
+
+loadJobs();
+loadTarget();
+document.getElementById('targetInput').value = target;
+render();
+</script>
+</body>
+</html>
