@@ -417,21 +417,30 @@ document.getElementById('exportBtn').addEventListener('click', async () => {
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const filename = 'dimako-pc-update-tracker.xlsx';
 
-    const downloadsCap = await claude.use('downloads').catch((e) => { console.error('[export] claude.use failed', e); return null; });
+    const hasClaudeBridge = typeof claude !== 'undefined' && claude && typeof claude.use === 'function';
 
-    if (!downloadsCap){
-      setExportMsg('Downloads aren\u2019t available in this view. Try opening this tool directly on claude.ai (not embedded elsewhere), or in the Claude app.', 'info');
-      exportBtn.disabled = false;
-      return;
+    if (hasClaudeBridge){
+      const downloadsCap = await claude.use('downloads').catch((e) => { console.error('[export] claude.use failed', e); return null; });
+      if (downloadsCap){
+        const result = await downloadsCap.save({ filename, data: blob });
+        setExportMsg(result.status === 'saved' ? 'Exported — check your downloads.' : 'File sent.', 'good');
+        exportBtn.disabled = false;
+        return;
+      }
     }
 
-    const result = await downloadsCap.save({
-      filename: 'dimako-pc-update-tracker.xlsx',
-      data: blob
-    });
-
-    setExportMsg(result.status === 'saved' ? 'Exported — check your downloads.' : 'File sent.', 'good');
+    // Plain browser download — works when this page is self-hosted (e.g. GitHub Pages) rather than opened on claude.ai
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setExportMsg('Exported — check your downloads.', 'good');
   } catch (err) {
     console.error('[export] failed', err);
     const code = err && err.code ? ` (${err.code})` : '';
